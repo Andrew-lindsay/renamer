@@ -1,8 +1,9 @@
-#!/usr/bin/env python2
+#!/usr/bin/env python3
 import os
 import sys
 import argparse
 import time
+
 
 #  surprise Totoro
 #    _____
@@ -16,40 +17,50 @@ import time
 
 
 def parse_command_line():
-    parser = argparse.ArgumentParser(prog='Re_namer', formatter_class=argparse.RawDescriptionHelpFormatter,
-        description=
-'''  _______    __   ____                                            
+    parser = argparse.ArgumentParser(
+        prog="Re_namer",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=r"""  _______    __   ____
  /_  __/ |  / /  / __ \___        ____  ____ _____ ___  ___  _____
   / /  | | / /  / /_/ / _ \______/ __ \/ __ `/ __ `__ \/ _ \/ ___/
- / /   | |/ /  / _, _/  __/_____/ / / / /_/ / / / / / /  __/ /    
+ / /   | |/ /  / _, _/  __/_____/ / / / /_/ / / / / / /  __/ /
 /_/    |___/  /_/ |_|\___/     /_/ /_/\__,_/_/ /_/ /_/\___/_/
 
-Description:    
-    This script is to be utilised to rename a season of a tv series so that it 
-    can be detected and properly parsed by the kodi media manager.''')
-    parser.add_argument('--season', '-s', action='store', help='Season of show', type=int, default=0)
-    parser.add_argument('--left', '-l', action='store', help='Cut from left', type=int, default=0)
-    parser.add_argument('--right', '-r', action='store', help='Cut from right', type=int, default=0)
-    parser.add_argument('--ending', '-e', action='store', help='Type of files to select (e.g mkv, mp4)', type=str, required=True)
+Description:
+    This script is to be utilised to rename a season of a tv series so that it
+    can be detected and properly parsed by the kodi media manager."""
+    )
+    parser.add_argument("--season", "-s", action="store", help="Season of show",
+                        type=int, default=0)
+    parser.add_argument("--left", "-l", action="store", help="Cut from left",
+                        type=int, default=0)
+    parser.add_argument("--right", "-r", action="store", help="Cut from right",
+                        type=int, default=0)
+    parser.add_argument("--ending", "-e", action="store",
+                        help="Type of files to select (e.g mkv, mp4)",
+                        type=str, required=True)
     args_parsed = parser.parse_args()
-    return str(args_parsed.season), args_parsed.ending, args_parsed.left, args_parsed.right
+    return (str(args_parsed.season), args_parsed.ending,
+            args_parsed.left, args_parsed.right)
 
 
-def change_file_names(file_list, season, left_offset, right_offset, file_ending, counter=1):
-    """alters file names and prints old and new to screen"""
+def change_file_names(file_list, season, left_offset, right_offset,
+                      file_ending, counter=1):
+    """Alter file names and return the old-to-new filename mapping."""
     names = []
-    # number of zeros required
     num_of_zero = len(str(len(file_list) + counter - 1))
-    # for edge case where we need a zero on the episode string or it will not recognise e.g e01-e09 even if
-    modifer = 0 if num_of_zero is not 1 else 1
+    # Preserve the original episode-number formatting.
+    modifier = 0 if num_of_zero != 1 else 1
 
     for count, old_name in enumerate(file_list, counter):
-
         zero_mod = num_of_zero - len(str(count))
-        ep_str = "e" + "0"*(zero_mod + modifer)
+        ep_str = "e" + "0" * (zero_mod + modifier)
 
-        new_name = "0"*zero_mod + str(count) + " - " + old_name[left_offset:(len(old_name) - right_offset)].replace('_', ' ')\
-                   + "_s0" + season + ep_str + str(count) + "." + file_ending
+        new_name = (
+            "0" * zero_mod + str(count) + " - "
+            + old_name[left_offset:len(old_name) - right_offset].replace("_", " ")
+            + "_s0" + str(season) + ep_str + str(count) + "." + file_ending
+        )
 
         print(old_name + " <-> " + new_name)
         names.append(new_name)
@@ -58,99 +69,96 @@ def change_file_names(file_list, season, left_offset, right_offset, file_ending,
 
 
 def commit_name_change(file_list, new_names, cwd, wid=None):
-    """ Takes old names of files sorted and mapping to new names of files"""
-    for x in range(0, len(new_names)):
-        # for compatibility with gui
+    """Rename files using the supplied old-to-new filename mapping."""
+    for index, new_name in enumerate(new_names):
+        old_name = file_list[index]
         if wid is not None:
             print("Pressed")
-            time.sleep(1.0 / len(new_names))
+            # Avoid division by zero when there are no files.
+            if new_names:
+                time.sleep(1.0 / len(new_names))
             wid.step()
-        print(file_list[x] + " <-> " + new_names[x])
-        os.rename(os.path.join(cwd, file_list[x]), os.path.join(cwd, new_names[x]))
+
+        print(old_name + " <-> " + new_name)
+        os.rename(os.path.join(cwd, old_name),
+                  os.path.join(cwd, new_name))
 
 
-def yes_or_no(message='Enter y/n: '):
+def yes_or_no(message="Enter y/n: "):
     while True:
-        y_or_n = raw_input(message)
-        if y_or_n is 'y':
-            dire = True
-            break
-        elif y_or_n is 'n':
-            dire = False
-            break
-        else:
-            print('not a valid option')
-    return dire
+        answer = input(message).strip().lower()
+        if answer == "y":
+            return True
+        if answer == "n":
+            return False
+        print("not a valid option")
 
 
 def main():
-    try:
-        # variables
-        file_list = []
-        cwd = os.getcwd()
-        file_ending = ''
-        left_offset = 0
-        right_offset = 0
-        season = 0
+    # Variables
+    file_list = []
+    cwd = os.getcwd()
+    file_ending = ""
+    left_offset = 0
+    right_offset = 0
+    season = 0
 
-        args_passed = len(sys.argv) > 1
+    args_passed = len(sys.argv) > 1
 
-        print("Welcome to TV Re-namer")
-        # TODO: be able to set current working directory, maybe by command line
-        print("Current working dir: " + cwd)
+    print("Welcome to TV Re-namer")
+    # TODO: be able to set current working directory, maybe by command line
+    print("Current working dir: " + cwd)
 
-        # if args npt passed get user input
-        if not args_passed:
-            file_ending = raw_input("Please enter the type of file to use (e.g mkv, mp4): ")
-        else:
-            season, file_ending, left_offset, right_offset = parse_command_line()
+    # If arguments were not passed, get user input.
+    if not args_passed:
+        file_ending = input(
+            "Please enter the type of file to use (e.g mkv, mp4): "
+        ).strip()
+    else:
+        season, file_ending, left_offset, right_offset = parse_command_line()
 
-        # gets only those that have ending matching file_ending
-        for _file in os.listdir(cwd):
-            if _file.endswith(file_ending):
-                file_list.append(_file)
+    # Select files with the requested ending.
+    for filename in os.listdir(cwd):
+        if filename.endswith(file_ending):
+            file_list.append(filename)
+    file_list.sort()
 
-        file_list.sort()
+    if not args_passed:
+        print("The files you have selected are:")
+        for filename in file_list:
+            print(filename)
 
-        # prints list of file that will be renamed
-        if not args_passed:
-            print("The files you have selected are:")
-            for _file in file_list:
-                print(_file)
+    # Get season from user if it was not passed.
+    if season == 0:
+        while not args_passed:
+            try:
+                season = str(int(input("Enter season number: ")))
+                break
+            except ValueError:
+                print("Please enter an integer")
 
-        # get season from user if not passed
-        if season is 0:
-            while True and not args_passed:
-                try:
-                    season = str(int(raw_input("Enter season number: ")))
-                    break
-                except ValueError:
-                    print("Please enter an integer")
+    while True:
+        while not args_passed:
+            try:
+                left_offset = int(input("characters to remove from left: "))
+                right_offset = int(input("characters to remove from right: "))
+                break
+            except ValueError:
+                print("please enter numerical numbers only")
 
-        while True:
+        new_names = change_file_names(
+            file_list, season, left_offset, right_offset, file_ending
+        )
 
-            while True and not args_passed:
-                try:
-                    left_offset = int(raw_input("characters to remove from left: "))
-                    right_offset = int(raw_input("characters to remove from right: "))
-                    break
-                except ValueError:
-                    print("please enter a numerical numbers only")
+        print("Do you want to replace names")
+        if yes_or_no():
+            if yes_or_no("Are you sure?\nEnter y/n: "):
+                commit_name_change(file_list, new_names, cwd)
+                input("Re-naming complete press any key to continue... ")
+                return
 
-            # returns list of names after they have been renamed
-            new_names = change_file_names(file_list, season, left_offset, right_offset, file_ending)
-
-            print("Do you want to replace names")
-            if yes_or_no():
-                if yes_or_no("Are you sure?\nEnter y/n: "):
-                    commit_name_change(file_list, new_names, cwd)
-                    raw_input("Re-naming complete press any key to continue... ")
-                    sys.exit(0)
-
-            # on second pass when args have been past let them enter left right from command line
-            args_passed = False
-    except:
-        pass
+        # On a subsequent pass, allow command-line runs to enter new offsets.
+        args_passed = False
 
 
 if __name__ == "__main__":

@@ -1,13 +1,13 @@
-#!/usr/bin/env python2
-from Tkinter import *
-import ttk
-import tkFileDialog as filedialog
-import tkMessageBox
-import tkColorChooser
-import tkFont
+#!/usr/bin/env python3
+from tkinter import *
+from tkinter import ttk
+from tkinter import filedialog
+from tkinter import messagebox as tkMessageBox
+from tkinter import colorchooser as tkColorChooser
+from tkinter import font as tkFont
 import re_namer as rn
 import os
-import thread
+import threading
 import sys
 import csv
 import yaml
@@ -237,7 +237,7 @@ class MainApp:
     def select_dir(self):
         """Opens file selection dir"""
         dir_name = filedialog.askdirectory()
-        if dir_name != "" and dir_name is not ():
+        if dir_name != "":
             print(dir_name)
             print("name: " + dir_name)
             self.tb.delete("1.0", 'end')
@@ -254,7 +254,7 @@ class MainApp:
         self.prog_win.set_num_files(len(self.fl_list)+1)
         self.prog_win.show()
         # start thread that handles commit so gui thread can update
-        thread.start_new_thread(rn.commit_name_change, (self.fl_list, self.fl_new_names, self.dire_commit, self.prog_win.prog_bar))
+        threading.Thread(target=rn.commit_name_change, args=(self.fl_list, self.fl_new_names, self.dire_commit, self.prog_win.prog_bar), daemon=True).start()
         print("Completed commit")
         self.commit_bt.configure(state='disabled')
         self.master_ref.after(100, self.check_prog)
@@ -278,7 +278,7 @@ class MainApp:
     def apply(self):
         """Shows changes to files in textbox"""
         # check directory is not empty and is a vaild dirctory
-        if self.dir_str.get() is "" or not os.path.isdir(self.dir_str.get()):
+        if self.dir_str.get() == "" or not os.path.isdir(self.dir_str.get()):
             tkMessageBox.showwarning(title="Invalid Directory", message="Please enter a valid Directory")
             return
 
@@ -349,8 +349,8 @@ class MainApp:
         """Load setting from yaml file"""
         pref_file_path = os.path.normpath(os.path.join(os.path.expanduser("~"), '.renamer/properties.yaml'))
         if os.path.isfile(pref_file_path):
-            with open(pref_file_path, 'r') as prop:
-                obj = yaml.load(prop)
+            with open(pref_file_path, 'r', encoding='utf-8') as prop:
+                obj = yaml.safe_load(prop) or {}
                 return obj
         else:
             # create dictionary
@@ -358,7 +358,7 @@ class MainApp:
                 os.mkdir(os.path.dirname(pref_file_path))
             data = {"colour": '#e0dbdd', "auto_save": 0}
             # write to file
-            with open(pref_file_path, 'w') as prop_new:
+            with open(pref_file_path, 'w', encoding='utf-8') as prop_new:
                 yaml.dump(data, prop_new, default_flow_style=False)
             return data
 
@@ -367,7 +367,7 @@ class MainApp:
         self.settings['auto_save'] = self.auto_save.get()
         self.settings['colour'] = self.bg
         pref_file_path = os.path.normpath(os.path.join(os.path.expanduser("~"), '.renamer/properties.yaml'))
-        with open(pref_file_path, 'w') as prop_new:
+        with open(pref_file_path, 'w', encoding='utf-8') as prop_new:
             yaml.dump(self.settings, prop_new, default_flow_style=False)
         tkMessageBox.showinfo(title='Settings save', message='Your settings have been saved')
 
@@ -389,7 +389,7 @@ class MainApp:
                                                                              'directory, Do you want to replace it?'):
                 return
 
-        with open(os.path.join(self.dire_commit, 'backup.csv'), 'w') as file_s:
+        with open(os.path.join(self.dire_commit, 'backup.csv'), 'w', newline='', encoding='utf-8') as file_s:
             csv_wr = csv.writer(file_s, delimiter=',')
             for name_pair in zip(self.fl_list, self.fl_new_names):
                 csv_wr.writerow(name_pair)
@@ -399,7 +399,7 @@ class MainApp:
         """using backup file undo a file name conversion"""
 
         # check that dir string have not been changed manually if now not valid backup file disable the revert button
-        if self.dir_str.get() is "" or not os.path.isdir(self.dir_str.get()) \
+        if self.dir_str.get() == "" or not os.path.isdir(self.dir_str.get()) \
                 or not os.path.isfile(os.path.join(self.dir_str.get(), 'backup.csv')):
             tkMessageBox.showwarning(title="Invalid Directory", message="Please enter a valid Directory")
             self.file_m.entryconfigure('Revert', state='disabled')
@@ -408,15 +408,20 @@ class MainApp:
         old_names = []
         new_names = []
         # read from csv file and populate lists
-        with open(os.path.join(self.dir_str.get(), 'backup.csv'), 'r') as file_s:
+        with open(os.path.join(self.dir_str.get(), 'backup.csv'), 'r', newline='', encoding='utf-8') as file_s:
             csv_re = csv.reader(file_s, delimiter=",")
             # unzip csv values
-            old_names, new_names = zip(*csv_re)
+            rows = list(csv_re)
+            if not rows:
+                tkMessageBox.showwarning(title="Empty backup",
+                                         message="The backup file contains no filename mappings.")
+                return
+            old_names, new_names = zip(*rows)
             old_names = list(old_names)
             new_names = list(new_names)
 
         # check if new names still match the names of the files and ask if they want to force
-        current_file_names = [s.encode('ascii') for s in MainApp.file_list_sort(self.dir_str.get(), old_names[0].split('.')[-1])]
+        current_file_names = MainApp.file_list_sort(self.dir_str.get(), old_names[0].split('.')[-1])
         if new_names != current_file_names:
             if tkMessageBox.askyesno(title='File name mismatch',
                                      message='The file names do not match those that where present when conversion was '
